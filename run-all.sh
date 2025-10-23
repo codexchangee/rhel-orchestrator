@@ -156,5 +156,28 @@ fi
 log "All done. Temporary logs are in $TMPDIR (they will be removed when this script exits)."
 log "If you want to keep logs, move them out of $TMPDIR before logout."
 
+run_remote_script() {
+  local host="$1"; shift
+  local url="$1"; shift
+  local logf="$TMPDIR/run_${host}_$(date +%s).log"
+  echo "[run-all] running remote script on $host from $url (log: $logf)"
+
+  # Method A: stream script from workstation to server (best when server has no internet)
+  {
+    set -o pipefail
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=no root@"$host" 'bash -s' < <(curl -fsSL "$url")
+  } >"$logf" 2>&1 || {
+    echo "[run-all] streaming execution failed; trying interactive ssh (with possible key prompt). See $logf"
+    # Give verbose info for debugging
+    ssh -vvv -o StrictHostKeyChecking=no root@"$host" 'bash -s' < <(curl -fsSL "$url") >>"$logf" 2>&1 || {
+      echo "[run-all] remote run failed for $host, see $logf"
+      return 1
+    }
+  }
+  echo "[run-all] remote run finished for $host (log: $logf)"
+  return 0
+}
+
+
 # Do NOT reboot workstation. Exit cleanly.
 exit 0
